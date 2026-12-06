@@ -30,6 +30,9 @@
   .msg { padding:10px 12px; border-radius:8px; font-size:14px; margin-top:4px; }
   .msg.err { background:#fee2e2; color:var(--err); }
   .msg.warn { background:#fef3c7; color:var(--warn); }
+  .how { margin-top:12px; padding:10px 12px; background:#f0f5f2; border-radius:8px; font-size:13px; color:var(--mute); }
+  .how > div { padding:2px 0; }
+  .how .how-t { font-weight:600; color:var(--ink); }
   .hist { display:flex; justify-content:space-between; gap:8px; padding:8px 0; border-bottom:1px solid var(--line); font-size:15px; }
   .hist:last-child { border-bottom:0; }
   .hist .d { color:var(--mute); font-variant-numeric:tabular-nums; }
@@ -120,13 +123,16 @@ function calc(s) {
   const halves = vetHalf + newHalf;
   const ballShares = total - halves + 0.5 * halves;
   const ballShare = ballCost / ballShares;
+  r.ballShares = ballShares; r.ballShare = ballShare;
   r.newPay = up(ballShare);
   r.newHalfPay = up(0.5 * ballShare);
+  r.courtShares = 0; r.courtShare = 0;
   if (veterans === 0) {
     if (court > 0) { r.error = '全部都是新人，場地費沒有人分攤，請確認人數'; return r; }
     r.vetPay = 0; r.vetHalfPay = 0;
   } else {
     const courtShare = court / (vetFull + 0.5 * vetHalf);
+    r.courtShares = vetFull + 0.5 * vetHalf; r.courtShare = courtShare;
     r.vetPay = up(courtShare + ballShare);
     r.vetHalfPay = up(0.5 * courtShare + 0.5 * ballShare);
   }
@@ -155,7 +161,33 @@ function renderResult() {
   html += '<div class="sum"><span>收到合計</span><span>' + money(r.collected) + '</span></div>';
   if (r.diff > 0) html += '<div class="sum warn"><span>進位多收</span><span>' + money(r.diff) + '</span></div>';
   html += '</div>';
+  if (DEBUG) html += explain(r);
   box.innerHTML = html;
+}
+
+// 給開發時看的算式：只有網址加 ?debug=1 才顯示，社員平常看不到
+const DEBUG = typeof location !== 'undefined' && /[?&]debug=1(&|$)/.test(location.search || '');
+
+// 把這次怎麼算的一步一步寫出來
+const fmt = n => String(Math.round(n * 100) / 100);
+function explain(r) {
+  const L = [];
+  const cs = r.courtShare, bs = r.ballShare;
+  if (r.courtShares > 0) L.push('場地費 ' + fmt(r.court) + ' ÷ ' + fmt(r.courtShares) + ' 份（只有老社員分）＝ ' + fmt(cs) + ' 元／份');
+  else L.push('場地費：沒有老社員，不分攤');
+  L.push('球錢 ' + fmt(r.ballCost) + ' ÷ ' + fmt(r.ballShares) + ' 份（所有出席者分）＝ ' + fmt(bs) + ' 元／份');
+  const line = (who, cShare, bShare, pay) => {
+    const parts = [];
+    if (cShare > 0) parts.push(fmt(cShare) + ' 份場地 ' + fmt(cShare * cs));
+    parts.push(fmt(bShare) + ' 份球 ' + fmt(bShare * bs));
+    const sum = cShare * cs + bShare * bs;
+    L.push(who + '：' + parts.join(' ＋ ') + ' ＝ ' + fmt(sum) + ' → 進位 ' + pay + ' 元');
+  };
+  if (r.vetFull > 0) line('老社員（全場）每人 1 份', 1, 1, r.vetPay);
+  if (r.vetHalf > 0) line('老社員（半場）每人 0.5 份', 0.5, 0.5, r.vetHalfPay);
+  if (r.newFull > 0) line('新人（全場）每人 1 份', 0, 1, r.newPay);
+  if (r.newHalf > 0) line('新人（半場）每人 0.5 份', 0, 0.5, r.newHalfPay);
+  return '<div class="how"><div class="how-t">怎麼算的</div>' + L.map(x => '<div>' + x + '</div>').join('') + '</div>';
 }
 
 function renderHistory() {
