@@ -25,6 +25,13 @@
   .pay .who { font-size:16px; }
   .pay .who small { display:block; color:var(--mute); font-size:13px; }
   .pay .amt { font-size:30px; font-weight:700; color:var(--accent); font-variant-numeric:tabular-nums; }
+  table.fee { width:100%; border-collapse:collapse; table-layout:fixed; }
+  table.fee th { font-weight:600; font-size:14px; color:var(--mute); padding:8px 4px; text-align:center; }
+  table.fee tbody th { text-align:left; font-size:16px; color:inherit; width:22%; }
+  table.fee td { text-align:center; padding:10px 4px; border-top:1px solid var(--line); }
+  table.fee .amt { font-size:24px; font-weight:700; color:var(--accent); font-variant-numeric:tabular-nums; }
+  table.fee small { display:block; color:var(--mute); font-size:13px; }
+  table.fee .none { color:var(--mute); font-size:20px; }
   .sum { display:flex; justify-content:space-between; padding:3px 0; font-size:14px; color:var(--mute); }
   .sum.warn { color:var(--warn); }
   .msg { padding:10px 12px; border-radius:8px; font-size:14px; margin-top:4px; }
@@ -151,11 +158,12 @@ function renderResult() {
   if (r.error) { box.innerHTML = '<div class="msg err">' + r.error + '</div>'; return; }
 
   let html = '';
-  const row = (name, note, amt) => '<div class="pay"><div class="who">' + name + '<small>' + note + '</small></div><div class="amt">' + money(amt) + '</div></div>';
-  if (r.vetFull > 0) html += row('老社員（全場）每人', r.vetFull + ' 位', r.vetPay);
-  if (r.vetHalf > 0) html += row('老社員（半場）每人', r.vetHalf + ' 位・半份', r.vetHalfPay);
-  if (r.newFull > 0) html += row('新人（全場）每人', r.newFull + ' 位・只分球費', r.newPay);
-  if (r.newHalf > 0) html += row('新人（半場）每人', r.newHalf + ' 位・半份球費', r.newHalfPay);
+  const cell = (who, kind, cnt, amt) => '<td data-who="' + who + '" data-kind="' + kind + '">' +
+    (cnt > 0 ? '<div class="amt">' + money(amt) + '</div><small>' + cnt + ' 位</small>' : '<div class="none">—</div>') + '</td>';
+  html += '<table class="fee"><thead><tr><th></th><th>全場</th><th>打半場</th></tr></thead><tbody>';
+  html += '<tr><th>老社員</th>' + cell('vet', 'full', r.vetFull, r.vetPay) + cell('vet', 'half', r.vetHalf, r.vetHalfPay) + '</tr>';
+  html += '<tr><th>新人</th>' + cell('new', 'full', r.newFull, r.newPay) + cell('new', 'half', r.newHalf, r.newHalfPay) + '</tr>';
+  html += '</tbody></table>';
   html += '<div style="margin-top:6px">';
   html += '<div class="sum"><span>本週總費用（場地＋球）</span><span>' + money(r.grand) + '</span></div>';
   html += '<div class="sum"><span>收到合計</span><span>' + money(r.collected) + '</span></div>';

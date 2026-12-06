@@ -154,6 +154,28 @@ test('半場：老社員半場2位、新人半場1位（單價55）→ 268 / 134
   assert.strictEqual(r.diff, 5);
 });
 
+test('結果是一張表：老社員、新人各一列，全場、打半場各一欄，每格寫每人多少（268 / 134 / 39 / 20）', () => {
+  const p = openPage();
+  p.fill(Object.assign({}, BASE, { price: '55', vetHalf: '2', newHalf: '1' }));
+  const h = p.result();
+  assert.ok(h.includes('<table'), '要有表格');
+  assert.deepStrictEqual((h.match(/<th>[^<]*<\/th>/g) || []).map(x => x.replace(/<[^>]+>/g, '')), ['', '全場', '打半場', '老社員', '新人']);
+  const amt = (who, kind) => {
+    const m = h.match(new RegExp('<td data-who="' + who + '" data-kind="' + kind + '"><div class="amt">NT\\$ ([\\d,]+)</div>'));
+    assert.ok(m, who + '/' + kind + ' 那格沒有金額');
+    return Number(m[1].replace(/,/g, ''));
+  };
+  assert.deepStrictEqual([amt('vet', 'full'), amt('vet', 'half'), amt('new', 'full'), amt('new', 'half')], [268, 134, 39, 20]);
+});
+
+test('表格：沒有人的那一格寫「—」，不寫金額', () => {
+  const p = openPage();
+  p.fill(Object.assign({}, BASE, { price: '50' }));
+  const h = p.result();
+  assert.ok(h.includes('<td data-who="vet" data-kind="half"><div class="none">—</div></td>'));
+  assert.ok(h.includes('<td data-who="new" data-kind="half"><div class="none">—</div></td>'));
+});
+
 test('半場的人付全場的一半（先進位前的份數比例正確）', () => {
   // 老社員 4 位（1 位半場）、無新人、無球：場地費 900 → 3.5 份，每份約 257.14
   const r = openPage().calc({ court: '900', total: '4', newbies: '0', vetHalf: '1', balls: '0', price: '55' });
@@ -208,8 +230,8 @@ test('在欄位輸入數字，畫面即時顯示老社員與新人金額', () =>
 test('有半場時，畫面分四種身分列出', () => {
   const p = openPage();
   p.fill(Object.assign({}, BASE, { price: '55', vetHalf: '2', newHalf: '1' }));
-  const who = p.result().match(/<div class="who">[^<]*/g).map(s => s.replace(/<[^>]+>/, ''));
-  assert.deepStrictEqual(who, ['老社員（全場）每人', '老社員（半場）每人', '新人（全場）每人', '新人（半場）每人']);
+  const cells = p.result().match(/<td data-who="\w+" data-kind="\w+">/g);
+  assert.deepStrictEqual(cells, ['<td data-who="vet" data-kind="full">', '<td data-who="vet" data-kind="half">', '<td data-who="new" data-kind="full">', '<td data-who="new" data-kind="half">']);
 });
 
 test('輸入的數字關掉再打開還在', () => {
@@ -366,7 +388,7 @@ test('社員平常的網址（沒加 ?debug=1）：完全看不到「怎麼算�
   const p = openPage();
   p.fill(Object.assign({}, BASE, { price: '55', vetHalf: '2', newHalf: '1' }));
   const t = strip(p.result()).join('\n');
-  assert.ok(t.includes('老社員（全場）每人'), '應付金額要有');
+  assert.ok(t.includes('老社員') && t.includes('NT$ 268'), '應付金額要有');
   for (const w of ['怎麼算的', '元／份', '份場地', '÷', '進位 ']) assert.ok(!t.includes(w), '不該出現：' + w);
   assert.ok(!/份球 \d/.test(t), '不該出現算式「N 份球 金額」');
   assert.ok(!p.result().includes('class="how"'));
