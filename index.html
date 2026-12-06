@@ -30,6 +30,10 @@
   .msg { padding:10px 12px; border-radius:8px; font-size:14px; margin-top:4px; }
   .msg.err { background:#fee2e2; color:var(--err); }
   .msg.warn { background:#fef3c7; color:var(--warn); }
+  .hist { display:flex; justify-content:space-between; gap:8px; padding:8px 0; border-bottom:1px solid var(--line); font-size:15px; }
+  .hist:last-child { border-bottom:0; }
+  .hist .d { color:var(--mute); font-variant-numeric:tabular-nums; }
+  .hist b { color:var(--accent); font-variant-numeric:tabular-nums; }
   .empty { color:var(--mute); text-align:center; padding:12px 0; }
   .hint { font-size:13px; color:var(--mute); margin-top:8px; }
   #toast { position:fixed; bottom:24px; left:50%; transform:translateX(-50%); background:#1f2a24; color:#fff; padding:8px 16px; border-radius:20px; font-size:14px; opacity:0; transition:opacity .2s; pointer-events:none; }
@@ -61,6 +65,13 @@
     </div>
   </div>
 
+  <div class="card">
+    <h2>③ 歷史紀錄</h2>
+    <button class="primary" id="record">計算並存入紀錄</button>
+    <div id="history" style="margin-top:10px"></div>
+    <div class="actions"><button id="clearHistory">清除紀錄</button></div>
+  </div>
+
   <div class="hint">計算方式：場地費只由老社員均分，新人不分場地費；球費（顆數 × 單價）由所有出席者一起均分。除不盡時每人金額無條件進位到整數元。資料只存在這台裝置的瀏覽器，不會上傳。</div>
 </main>
 <div id="toast"></div>
@@ -75,6 +86,17 @@ function load() {
   try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) state = Object.assign(state, s); } catch (e) {}
 }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+
+const HKEY = 'badminton-fees-history-v1';
+let history = [];
+function loadHistory() {
+  try { const h = JSON.parse(localStorage.getItem(HKEY)); if (Array.isArray(h)) history = h; } catch (e) {}
+}
+function saveHistory() { try { localStorage.setItem(HKEY, JSON.stringify(history)); } catch (e) {} }
+function today() {
+  const d = new Date(), p = n => String(n).padStart(2, '0');
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+}
 
 function num(v) { const n = parseFloat(v); return isFinite(n) && n > 0 ? n : 0; }
 function up(x) { return Math.ceil(x - 1e-9); }
@@ -121,6 +143,14 @@ function renderResult() {
   box.innerHTML = html;
 }
 
+function renderHistory() {
+  const box = $('history');
+  if (!history.length) { box.innerHTML = '<div class="empty">還沒有紀錄</div>'; return; }
+  box.innerHTML = history.map(h =>
+    '<div class="hist"><span class="d">' + h.date + '</span><span>老社員 <b>' + h.vetPay + '</b>　新人 <b>' + h.newPay + '</b> 元</span></div>'
+  ).join('');
+}
+
 function textSummary() {
   const r = calc(state);
   if (r.error) return '';
@@ -146,6 +176,17 @@ $('copy').onclick = async () => {
   try { await navigator.clipboard.writeText(t); toast('已複製'); }
   catch (e) { prompt('請手動複製：', t); }
 };
+$('record').onclick = () => {
+  const r = calc(state);
+  if (r.error) return toast(r.error === 'empty' ? '先填出席人數' : '數字有問題，請先修正');
+  history.unshift({ date: today(), vetPay: r.veterans > 0 ? r.vetPay : 0, newPay: r.newbies > 0 ? r.newPay : 0 });
+  saveHistory(); renderHistory(); toast('已存入紀錄');
+};
+$('clearHistory').onclick = () => {
+  if (!history.length) return toast('目前沒有紀錄');
+  if (!confirm('要清除全部歷史紀錄嗎？清除後無法復原。')) return;
+  history = []; saveHistory(); renderHistory();
+};
 $('reset').onclick = () => {
   if (!confirm('要清空這週的數字嗎？（球單價會保留）')) return;
   ['court', 'total', 'newbies', 'balls'].forEach(id => { state[id] = ''; $(id).value = ''; });
@@ -153,8 +194,10 @@ $('reset').onclick = () => {
 };
 
 load();
+loadHistory();
 FIELDS.forEach(id => $(id).value = state[id]);
 renderResult();
+renderHistory();
 </script>
 </body>
 </html>
