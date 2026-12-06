@@ -66,10 +66,10 @@
 <div id="toast"></div>
 
 <script>
-const KEY = 'badminton-fees-v2';
+const KEY = 'badminton-fees-v3';
 const FIELDS = ['court', 'total', 'newbies', 'balls', 'price'];
 const $ = id => document.getElementById(id);
-let state = { court:'', total:'', newbies:'', balls:'', price:'50' };
+let state = { court:'', total:'', newbies:'', balls:'', price:'55' };
 
 function load() {
   try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) state = Object.assign(state, s); } catch (e) {}
