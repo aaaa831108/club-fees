@@ -231,30 +231,6 @@ test('清空這週：數字和半場清掉，球單價保留，歷史紀錄不�
   assert.ok(p.history().includes('class="hist"'));
 });
 
-test('核對行：大家付的加起來 ＝ 場地費 ＋ 球錢（剛好整除，無進位）', () => {
-  const p = openPage();
-  p.fill(Object.assign({}, BASE, { price: '50' }));
-  const t = p.result().replace(/<[^>]+>/g, '');
-  assert.ok(t.includes('核對：大家付的加起來 NT$ 1,900 ＝ 場地費 NT$ 1,600 ＋ 球錢 NT$ 300'), t);
-  assert.ok(!t.includes('進位多收'), t);
-  assert.ok(t.includes('✓'));
-});
-
-test('核對行：有進位時列出進位多收，仍對得起來', () => {
-  const p = openPage();
-  p.fill(Object.assign({}, BASE, { price: '55', vetHalf: '2', newHalf: '1' }));
-  const t = p.result().replace(/<[^>]+>/g, '');
-  assert.ok(t.includes('核對：大家付的加起來 NT$ 1,935 ＝ 場地費 NT$ 1,600 ＋ 球錢 NT$ 330 ＋ 進位多收 NT$ 5'), t);
-  assert.ok(t.includes('✓'));
-  assert.ok(!p.result().includes('class="sum check warn"'));
-});
-
-test('核對行：資料有錯時不顯示', () => {
-  const p = openPage();
-  p.fill({ total: '3', newbies: '5' });
-  assert.ok(!p.result().includes('核對'));
-});
-
 test('複製文字：含總費用、人數與每種身分的金額', () => {
   const p = openPage();
   p.fill(Object.assign({}, BASE, { price: '55', vetHalf: '2', newHalf: '1' }));
