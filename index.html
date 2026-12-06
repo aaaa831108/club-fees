@@ -160,6 +160,8 @@ function renderResult() {
   html += '<div class="sum"><span>本週總費用（場地＋球）</span><span>' + money(r.grand) + '</span></div>';
   html += '<div class="sum"><span>收到合計</span><span>' + money(r.collected) + '</span></div>';
   if (r.diff > 0) html += '<div class="sum warn"><span>進位多收</span><span>' + money(r.diff) + '</span></div>';
+  const ok = r.collected >= r.grand && Math.abs(r.collected - r.diff - r.grand) < 1e-6;
+  html += '<div class="sum check' + (ok ? '' : ' warn') + '"><span>核對：大家付的加起來 ' + money(r.collected) + ' ＝ 場地費 ' + money(r.court) + ' ＋ 球錢 ' + money(r.ballCost) + (r.diff > 0 ? ' ＋ 進位多收 ' + money(r.diff) : '') + '</span><span>' + (ok ? '✓' : '✗ 對不起來') + '</span></div>';
   html += '</div>';
   if (DEBUG) html += explain(r);
   box.innerHTML = html;
