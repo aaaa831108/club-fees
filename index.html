@@ -43,7 +43,7 @@
 <body>
 <main>
   <h1>🏸 羽球社每週分帳</h1>
-  <div class="sub">填這週的四個數字，馬上知道每人要付多少。</div>
+  <div class="sub">填這週的數字，馬上知道每人要付多少。</div>
 
   <div class="card">
     <h2>① 這週的數字</h2>
@@ -51,6 +51,8 @@
       <div><label for="court">場地費總額（元）</label><input id="court" type="number" min="0" inputmode="decimal" placeholder="例如 1600"></div>
       <div><label for="total">出席人數（含新人）</label><input id="total" type="number" min="0" step="1" inputmode="numeric" placeholder="例如 10"></div>
       <div><label for="newbies">其中新人幾位</label><input id="newbies" type="number" min="0" step="1" inputmode="numeric" placeholder="例如 2"></div>
+      <div><label for="vetHalf">老社員只打半場幾位</label><input id="vetHalf" type="number" min="0" step="1" inputmode="numeric" placeholder="0"></div>
+      <div><label for="newHalf">新人只打半場幾位</label><input id="newHalf" type="number" min="0" step="1" inputmode="numeric" placeholder="0"></div>
       <div><label for="balls">用掉幾顆球</label><input id="balls" type="number" min="0" step="1" inputmode="numeric" placeholder="例如 6"></div>
       <div><label for="price">球的單價（元／顆）</label><input id="price" type="number" min="0" inputmode="decimal"></div>
     </div>
@@ -72,15 +74,15 @@
     <div class="actions"><button id="clearHistory">清除紀錄</button></div>
   </div>
 
-  <div class="hint">計算方式：場地費只由老社員均分，新人不分場地費；球費（顆數 × 單價）由所有出席者一起均分。除不盡時每人金額無條件進位到整數元。資料只存在這台裝置的瀏覽器，不會上傳。</div>
+  <div class="hint">計算方式（按份數分）：打全場算 1 份、只打半場算 0.5 份。場地費只由老社員按份數分，新人不分場地費；球費（顆數 × 單價）由所有出席者按份數一起分。除不盡時每人金額無條件進位到整數元。資料只存在這台裝置的瀏覽器，不會上傳。</div>
 </main>
 <div id="toast"></div>
 
 <script>
 const KEY = 'badminton-fees-v3';
-const FIELDS = ['court', 'total', 'newbies', 'balls', 'price'];
+const FIELDS = ['court', 'total', 'newbies', 'vetHalf', 'newHalf', 'balls', 'price'];
 const $ = id => document.getElementById(id);
-let state = { court:'', total:'', newbies:'', balls:'', price:'55' };
+let state = { court:'', total:'', newbies:'', vetHalf:'', newHalf:'', balls:'', price:'55' };
 
 function load() {
   try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) state = Object.assign(state, s); } catch (e) {}
@@ -106,20 +108,30 @@ function calc(s) {
   const newbies = Math.floor(num(s.newbies)), balls = num(s.balls), price = num(s.price);
   const ballCost = balls * price;
   const veterans = total - newbies;
-  const r = { court, total, newbies, veterans, ballCost, grand: court + ballCost, error: null, warn: null };
+  const vetHalf = Math.floor(num(s.vetHalf)), newHalf = Math.floor(num(s.newHalf));
+  const r = { court, total, newbies, veterans, vetHalf, newHalf, ballCost, grand: court + ballCost, error: null, warn: null };
 
   if (total < 1) { r.error = 'empty'; return r; }
   if (newbies > total) { r.error = '新人人數不能大於出席人數'; return r; }
+  if (vetHalf > veterans) { r.error = '老社員打半場的人數不能大於老社員人數'; return r; }
+  if (newHalf > newbies) { r.error = '新人打半場的人數不能大於新人人數'; return r; }
 
-  const ballEach = ballCost / total;
-  r.newPay = up(ballEach);
+  const vetFull = veterans - vetHalf, newFull = newbies - newHalf;
+  const halves = vetHalf + newHalf;
+  const ballShares = total - halves + 0.5 * halves;
+  const ballShare = ballCost / ballShares;
+  r.newPay = up(ballShare);
+  r.newHalfPay = up(0.5 * ballShare);
   if (veterans === 0) {
     if (court > 0) { r.error = '全部都是新人，場地費沒有人分攤，請確認人數'; return r; }
-    r.vetPay = 0;
+    r.vetPay = 0; r.vetHalfPay = 0;
   } else {
-    r.vetPay = up(court / veterans + ballEach);
+    const courtShare = court / (vetFull + 0.5 * vetHalf);
+    r.vetPay = up(courtShare + ballShare);
+    r.vetHalfPay = up(0.5 * courtShare + 0.5 * ballShare);
   }
-  r.collected = r.vetPay * veterans + r.newPay * newbies;
+  r.vetFull = vetFull; r.newFull = newFull;
+  r.collected = r.vetPay * vetFull + r.vetHalfPay * vetHalf + r.newPay * newFull + r.newHalfPay * newHalf;
   r.diff = r.collected - r.grand;
   return r;
 }
@@ -133,8 +145,11 @@ function renderResult() {
   if (r.error) { box.innerHTML = '<div class="msg err">' + r.error + '</div>'; return; }
 
   let html = '';
-  if (r.veterans > 0) html += '<div class="pay"><div class="who">老社員每人<small>' + r.veterans + ' 位</small></div><div class="amt">' + money(r.vetPay) + '</div></div>';
-  if (r.newbies > 0) html += '<div class="pay"><div class="who">新人每人<small>' + r.newbies + ' 位・只分球費</small></div><div class="amt">' + money(r.newPay) + '</div></div>';
+  const row = (name, note, amt) => '<div class="pay"><div class="who">' + name + '<small>' + note + '</small></div><div class="amt">' + money(amt) + '</div></div>';
+  if (r.vetFull > 0) html += row('老社員（全場）每人', r.vetFull + ' 位', r.vetPay);
+  if (r.vetHalf > 0) html += row('老社員（半場）每人', r.vetHalf + ' 位・半份', r.vetHalfPay);
+  if (r.newFull > 0) html += row('新人（全場）每人', r.newFull + ' 位・只分球費', r.newPay);
+  if (r.newHalf > 0) html += row('新人（半場）每人', r.newHalf + ' 位・半份球費', r.newHalfPay);
   html += '<div style="margin-top:6px">';
   html += '<div class="sum"><span>本週總費用（場地＋球）</span><span>' + money(r.grand) + '</span></div>';
   html += '<div class="sum"><span>收到合計</span><span>' + money(r.collected) + '</span></div>';
@@ -147,7 +162,10 @@ function renderHistory() {
   const box = $('history');
   if (!history.length) { box.innerHTML = '<div class="empty">還沒有紀錄</div>'; return; }
   box.innerHTML = history.map(h =>
-    '<div class="hist"><span class="d">' + h.date + '</span><span>老社員 <b>' + h.vetPay + '</b>　新人 <b>' + h.newPay + '</b> 元</span></div>'
+    '<div class="hist"><span class="d">' + h.date + '</span><span>老社員 <b>' + h.vetPay + '</b>' +
+      (h.vetHalfPay ? '（半場 <b>' + h.vetHalfPay + '</b>）' : '') +
+      '　新人 <b>' + h.newPay + '</b>' +
+      (h.newHalfPay ? '（半場 <b>' + h.newHalfPay + '</b>）' : '') + ' 元</span></div>'
   ).join('');
 }
 
@@ -155,8 +173,10 @@ function textSummary() {
   const r = calc(state);
   if (r.error) return '';
   const lines = ['🏸 本週羽球費用', '場地費 ' + r.court + ' 元，球 ' + r.ballCost + ' 元，出席 ' + r.total + ' 人'];
-  if (r.veterans > 0) lines.push('老社員（' + r.veterans + ' 位）每人：' + r.vetPay + ' 元');
-  if (r.newbies > 0) lines.push('新人（' + r.newbies + ' 位）每人：' + r.newPay + ' 元');
+  if (r.vetFull > 0) lines.push('老社員全場（' + r.vetFull + ' 位）每人：' + r.vetPay + ' 元');
+  if (r.vetHalf > 0) lines.push('老社員半場（' + r.vetHalf + ' 位）每人：' + r.vetHalfPay + ' 元');
+  if (r.newFull > 0) lines.push('新人全場（' + r.newFull + ' 位）每人：' + r.newPay + ' 元');
+  if (r.newHalf > 0) lines.push('新人半場（' + r.newHalf + ' 位）每人：' + r.newHalfPay + ' 元');
   return lines.join('\n');
 }
 
@@ -179,7 +199,11 @@ $('copy').onclick = async () => {
 $('record').onclick = () => {
   const r = calc(state);
   if (r.error) return toast(r.error === 'empty' ? '先填出席人數' : '數字有問題，請先修正');
-  history.unshift({ date: today(), vetPay: r.veterans > 0 ? r.vetPay : 0, newPay: r.newbies > 0 ? r.newPay : 0 });
+  history.unshift({
+    date: today(),
+    vetPay: r.vetFull > 0 ? r.vetPay : 0, newPay: r.newFull > 0 ? r.newPay : 0,
+    vetHalfPay: r.vetHalf > 0 ? r.vetHalfPay : 0, newHalfPay: r.newHalf > 0 ? r.newHalfPay : 0
+  });
   saveHistory(); renderHistory(); toast('已存入紀錄');
 };
 $('clearHistory').onclick = () => {
@@ -189,7 +213,7 @@ $('clearHistory').onclick = () => {
 };
 $('reset').onclick = () => {
   if (!confirm('要清空這週的數字嗎？（球單價會保留）')) return;
-  ['court', 'total', 'newbies', 'balls'].forEach(id => { state[id] = ''; $(id).value = ''; });
+  ['court', 'total', 'newbies', 'vetHalf', 'newHalf', 'balls'].forEach(id => { state[id] = ''; $(id).value = ''; });
   save(); renderResult();
 };
 
